@@ -41,6 +41,18 @@ DOCKER_IMAGE_NAME_FMT = "ghcr.io/qualcomm-linux/pkg-builder:{suite_name}"
 ARTIFACTORY_SEARCH_API = "https://qartifactory-edge.qualcomm.com/artifactory/api/search/artifact"
 # Distro that defaults to the legacy top-level 'data/' tar naming; see --no-legacy-data-dir.
 LEGACY_DATA_DIR_DISTRO = "resolute"
+# Suites that map to a numbered release get that number as their version
+# suffix (matches the convention consuming debian/watch files expect, e.g.
+# qualcomm-linux/pkg-adreno#116), instead of the raw codename. Ubuntu uses
+# its full YY.MM release number (e.g. noble -> ubuntu2404). Suites with no
+# fixed number (sid, ...) are unaffected and keep the codename.
+VERSION_SUFFIX_OVERRIDE = {
+    "trixie": "deb13",
+    "forky": "deb14",
+    "noble": "ubuntu2404",
+    "questing": "ubuntu2510",
+    "resolute": "ubuntu2604",
+}
 
 
 def parse_arguments():
@@ -391,13 +403,15 @@ def main():
 
     # Qualify the version with the target distro so the same upstream version
     # built for different suites never collides in the tarball name/path.
-    # Idempotent: a no-op if the version already carries the +<distro> suffix
-    # (e.g. once debian/changelog itself adopts the convention upstream).
+    # Idempotent: a no-op if the version already carries the +<version_suffix>
+    # suffix (e.g. once debian/changelog itself adopts the convention upstream).
     if args.distro:
         identity = parse_tar_identity(tar_name)
-        if identity and not identity['version'].endswith(f"+{args.distro}"):
-            identity['version'] += f"+{args.distro}"
-            tar_name = "{pkg}_{version}_{arch}.tar.gz".format(**identity)
+        if identity:
+            version_suffix = VERSION_SUFFIX_OVERRIDE.get(args.distro, args.distro)
+            if not identity['version'].endswith(f"+{version_suffix}"):
+                identity['version'] += f"+{version_suffix}"
+                tar_name = "{pkg}_{version}_{arch}.tar.gz".format(**identity)
 
     # Remote duplicate guard: warn and exit cleanly if this version already
     # exists, so a caller batching multiple projects doesn't treat an
